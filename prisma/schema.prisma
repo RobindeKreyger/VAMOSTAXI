@@ -1,0 +1,357 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum SaleCaseStatus {
+  SETUP
+  ACTIEF
+  BIEDINGEN
+  BESLISSING
+  COMPROMIS
+}
+
+enum PropertyType {
+  RIJWONING
+  HALFOPEN
+  VRIJSTAAND
+  APPARTEMENT
+  LOFT
+  STUDIO
+}
+
+enum EpcLabel {
+  A_PLUS
+  A
+  B
+  C
+  D
+  E
+  F
+}
+
+enum RiskLevel {
+  LAAG
+  GEMIDDELD
+  HOOG
+}
+
+enum TaskCategory {
+  ADMIN_JURIDISCH
+  TECHNISCH_VEILIGHEID
+  COSMETISCH_PRESENTATIE
+  MARKETING_VERKOOP
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  BLOCKED
+}
+
+enum DocumentCategory {
+  EIGENDOM
+  TECHNISCH
+  JURIDISCH
+  FINANCIEEL
+  MARKETING
+}
+
+enum DocumentStatus {
+  NODIG
+  AANGEVRAAGD
+  ONTVANGEN
+  GECONTROLEERD
+}
+
+enum BookingStatus {
+  OPEN
+  BEVESTIGD
+  GEANNULEERD
+}
+
+enum OfferStrategy {
+  SNEL
+  MARKT
+  MAX
+}
+
+enum ExpertRequestType {
+  PRIJSVALIDATIE
+  ONDERHANDELINGSSUPPORT
+  COMPROMIS_CHECK
+  STRATEGISCHE_CALL
+}
+
+enum ExpertRequestStatus {
+  NIEUW
+  INGEPLAND
+  UITGEVOERD
+  AFGEROND
+}
+
+enum PaymentStatus {
+  OPEN
+  BETAALD
+  GEANNULEERD
+}
+
+model User {
+  id        String     @id @default(cuid())
+  email     String     @unique
+  name      String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  cases     SaleCase[]
+}
+
+model SaleCase {
+  id                 String             @id @default(cuid())
+  userId             String
+  title              String
+  status             SaleCaseStatus     @default(SETUP)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  user               User               @relation(fields: [userId], references: [id])
+  property           Property?
+  externalValuations ExternalValuation[]
+  internalValuations InternalValuation[]
+  tasks              CaseTask[]
+  documents          Document[]
+  viewingSlots       ViewingSlot[]
+  offers             Offer[]
+  offerAnalyses      OfferAnalysis[]
+  expertRequests     ExpertRequest[]
+  paymentIntents     PaymentIntent[]
+
+  @@index([userId])
+}
+
+model Property {
+  id                   String       @id @default(cuid())
+  saleCaseId           String       @unique
+  addressLine          String
+  municipality         String
+  postalCode           String
+  propertyType         PropertyType
+  buildYear            Int
+  epcLabel             EpcLabel
+  renovationRequired   Boolean      @default(false)
+  livingArea           Int
+  plotArea             Int
+  bedrooms             Int
+  conditionScore       Int
+  hasGarden            Boolean      @default(false)
+  hasParking           Boolean      @default(false)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  saleCase             SaleCase     @relation(fields: [saleCaseId], references: [id])
+}
+
+model ExternalValuation {
+  id             String   @id @default(cuid())
+  saleCaseId     String
+  estimatedValue Int
+  valuationDate  DateTime
+  referenceId    String?
+  source         String   @default("wijschattenuwwoning.be")
+  createdAt      DateTime @default(now())
+  saleCase       SaleCase @relation(fields: [saleCaseId], references: [id])
+
+  @@index([saleCaseId])
+}
+
+model InternalValuation {
+  id         String             @id @default(cuid())
+  saleCaseId String
+  createdAt  DateTime           @default(now())
+  saleCase   SaleCase           @relation(fields: [saleCaseId], references: [id])
+  scenarios  ValuationScenario[]
+
+  @@index([saleCaseId])
+}
+
+model ValuationScenario {
+  id                 String        @id @default(cuid())
+  internalValuationId String
+  scenarioType       OfferStrategy
+  price              Int
+  estimatedDays      Int
+  riskLevel          RiskLevel
+  positives          String
+  negatives          String
+  explanation        String
+  internalValuation  InternalValuation @relation(fields: [internalValuationId], references: [id])
+
+  @@index([internalValuationId])
+}
+
+model TaskTemplate {
+  id                 String       @id @default(cuid())
+  title              String
+  description        String?
+  category           TaskCategory
+  defaultCostMin     Int
+  defaultCostMax     Int
+  defaultDurationDays Int
+  impactWeight       Int
+  createdAt          DateTime     @default(now())
+  tasks              CaseTask[]
+}
+
+model CaseTask {
+  id             String     @id @default(cuid())
+  saleCaseId     String
+  taskTemplateId String
+  status         TaskStatus @default(OPEN)
+  notes          String?
+  dueDate        DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  saleCase       SaleCase   @relation(fields: [saleCaseId], references: [id])
+  taskTemplate   TaskTemplate @relation(fields: [taskTemplateId], references: [id])
+
+  @@index([saleCaseId])
+  @@index([taskTemplateId])
+}
+
+model DocumentType {
+  id          String           @id @default(cuid())
+  name        String
+  description String?
+  required    Boolean          @default(true)
+  category    DocumentCategory
+  documents   Document[]
+}
+
+model Document {
+  id             String         @id @default(cuid())
+  saleCaseId     String
+  documentTypeId String
+  status         DocumentStatus @default(NODIG)
+  fileUrl        String?
+  notes          String?
+  createdAt      DateTime       @default(now())
+  saleCase       SaleCase       @relation(fields: [saleCaseId], references: [id])
+  documentType   DocumentType   @relation(fields: [documentTypeId], references: [id])
+
+  @@index([saleCaseId])
+  @@index([documentTypeId])
+}
+
+model ViewingSlot {
+  id           String   @id @default(cuid())
+  saleCaseId   String
+  startsAt     DateTime
+  endsAt       DateTime
+  capacity     Int
+  locationNote String?
+  createdAt    DateTime @default(now())
+  saleCase     SaleCase @relation(fields: [saleCaseId], references: [id])
+  bookings     PublicBooking[]
+
+  @@index([saleCaseId])
+}
+
+model PublicBooking {
+  id           String        @id @default(cuid())
+  viewingSlotId String
+  name         String
+  email        String
+  phone        String?
+  status       BookingStatus @default(OPEN)
+  createdAt    DateTime      @default(now())
+  viewingSlot  ViewingSlot   @relation(fields: [viewingSlotId], references: [id])
+
+  @@index([viewingSlotId])
+}
+
+model Offer {
+  id                   String   @id @default(cuid())
+  saleCaseId           String
+  price                Int
+  financingContingency Boolean  @default(false)
+  inspectionContingency Boolean @default(false)
+  compromiseDeadlineDays Int
+  deedDeadlineDays      Int
+  depositAmount         Int
+  includedMovables      String
+  clausesText           String
+  createdAt             DateTime @default(now())
+  saleCase              SaleCase @relation(fields: [saleCaseId], references: [id])
+  analysis              OfferAnalysis?
+
+  @@index([saleCaseId])
+}
+
+model OfferAnalysis {
+  id              String       @id @default(cuid())
+  offerId         String       @unique
+  netScore        Int
+  riskScore       Int
+  timingScore     Int
+  complexityScore Int
+  totalScore      Int
+  strategy        OfferStrategy
+  createdAt       DateTime     @default(now())
+  offer           Offer        @relation(fields: [offerId], references: [id])
+
+  @@index([offerId])
+}
+
+model ExpertRequest {
+  id         String             @id @default(cuid())
+  saleCaseId String
+  type       ExpertRequestType
+  status     ExpertRequestStatus @default(NIEUW)
+  priceMin   Int
+  priceMax   Int
+  notes      String?
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+  saleCase   SaleCase           @relation(fields: [saleCaseId], references: [id])
+  notesLog   ExpertNote[]
+
+  @@index([saleCaseId])
+}
+
+model ExpertNote {
+  id              String        @id @default(cuid())
+  expertRequestId String
+  author          String
+  note            String
+  createdAt       DateTime      @default(now())
+  expertRequest   ExpertRequest @relation(fields: [expertRequestId], references: [id])
+
+  @@index([expertRequestId])
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  price       Int
+  currency    String   @default("EUR")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  paymentIntents PaymentIntent[]
+}
+
+model PaymentIntent {
+  id         String        @id @default(cuid())
+  saleCaseId String
+  productId  String
+  amount     Int
+  status     PaymentStatus @default(OPEN)
+  createdAt  DateTime      @default(now())
+  saleCase   SaleCase      @relation(fields: [saleCaseId], references: [id])
+  product    Product       @relation(fields: [productId], references: [id])
+
+  @@index([saleCaseId])
+  @@index([productId])
+}
